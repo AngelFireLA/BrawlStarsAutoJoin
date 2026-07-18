@@ -1,5 +1,6 @@
 import atexit
 import math
+import struct
 import threading
 import time
 from math import pi
@@ -9,6 +10,7 @@ from adbutils import adb, AdbError
 brawl_stars_width, brawl_stars_height = 1920, 1080
 
 BRAWL_STARS_PACKAGE = "com.supercell.brawlstars"
+META_CTRL_ON = 0x1000
 KEYCODES = {
     # Android/system keys
     "back": 4,
@@ -35,6 +37,10 @@ KEYCODES = {
     "alt": 57,
     "alt_left": 57,
     "alt_right": 58,
+    "clear": 28,
+    "paste": 279,
+    "move_end": 123,
+    "end": 123,
 
     # Arrows
     "up": 19,
@@ -214,6 +220,12 @@ class WindowController:
         time.sleep(delay)
         if touch_up: self.touch_up(x, y)
 
+    def press(self, action, delay=0.03):
+        if action == "proceed":
+            self.click(self.width * 0.5, self.height * 0.78, delay=delay)
+            return
+        self.key_press(action, delay=delay)
+
     def swipe(self, start_x, start_y, end_x, end_y, duration=0.2):
         dist_x = end_x - start_x
         dist_y = end_y - start_y
@@ -264,17 +276,56 @@ class WindowController:
         raise ValueError(f"Unknown key: {key}")
 
     def key_down(self, key):
-        keycode = self._get_keycode(key)
-        self.scrcpy_client.control.keycode(keycode, scrcpy.ACTION_DOWN)
+        self._send_keycode(key, scrcpy.ACTION_DOWN)
 
     def key_up(self, key):
-        keycode = self._get_keycode(key)
-        self.scrcpy_client.control.keycode(keycode, scrcpy.ACTION_UP)
+        self._send_keycode(key, scrcpy.ACTION_UP)
 
-    def key_press(self, key, delay=0.03):
-        self.key_down(key)
+    def _send_keycode(self, key, action, repeat=0, meta_state=0):
+        keycode = self._get_keycode(key)
+        if not meta_state:
+            self.scrcpy_client.control.keycode(keycode, action, repeat=repeat)
+            return
+
+        packet = struct.pack(">B", scrcpy.TYPE_INJECT_KEYCODE)
+        packet += struct.pack(">Biii", action, keycode, repeat, meta_state)
+        if self.scrcpy_client.control_socket is not None:
+            with self.scrcpy_client.control_socket_lock:
+                self.scrcpy_client.control_socket.send(packet)
+
+    def key_press_meta(self, key, meta_state, delay=0.03):
+        self._send_keycode(key, scrcpy.ACTION_DOWN, meta_state=meta_state)
         time.sleep(delay)
-        self.key_up(key)
+        self._send_keycode(key, scrcpy.ACTION_UP, meta_state=meta_state)
+
+    def key_press(self, key, delay=0.03, repeat=0):
+        if repeat <= 0:
+            self.key_down(key)
+            time.sleep(delay)
+            self.key_up(key)
+            return
+
+        for _ in range(repeat):
+            self.key_down(key)
+            time.sleep(delay)
+            self.key_up(key)
+            time.sleep(delay)
+
+    def input_text(self, text: str):
+        self.scrcpy_client.control.text(str(text))
+
+    def paste_text(self, text: str, paste=True):
+        self.scrcpy_client.control.set_clipboard(str(text), paste=paste)
+
+    def clear_focused_text(self):
+        self.key_press_meta("a", META_CTRL_ON)
+        time.sleep(0.05)
+        self.key_press("backspace")
+        time.sleep(0.05)
+        self.key_press("move_end")
+        time.sleep(0.05)
+        self.key_press("clear")
+        self.key_press("backspace", repeat=32, delay=0.01)
 
     def keys_down(self, keys, maintain=True, delay=0.03):
         """

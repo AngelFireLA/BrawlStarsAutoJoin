@@ -58,6 +58,6 @@ def start_bot(token, GUILD_ID, CHANNELS_IDS_TO_MONITOR, team_codes_queue):
             if team_codes:
                 print(f"Extracted team codes from message: {team_codes}")
                 team_codes_queue.clear()
-                team_codes_queue.append(team_codes[-1])
+                team_codes_queue.append(team_codes[0])
 
     client.run(token)
