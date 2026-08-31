@@ -32,7 +32,7 @@ The app provides a local control panel for configuration, live status, queued te
 1. Clone the repository and enter the project directory:
 
    ```powershell
-   git clone <repository-url>
+   git clone https://github.com/AngelFireLA/BrawlStarsAutoJoin.git
    cd BrawlStarsAutoJoin
    ```
 
